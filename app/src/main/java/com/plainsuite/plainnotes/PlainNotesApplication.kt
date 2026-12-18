@@ -22,6 +22,7 @@ class AppContainer(context: Context) {
         taskDao = database.taskDao()
     )
     val noteRepository: NoteRepository = NoteRepository(
+        database = database,
         noteDao = database.noteDao(),
         folderDao = database.folderDao()
     )

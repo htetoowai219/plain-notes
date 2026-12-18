@@ -452,6 +452,29 @@ object PlainIcons {
         }
     }
 
+    val Import: ImageVector by lazy {
+        icon("Import") {
+            path(
+                stroke = stroke,
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(21f, 15f)
+                verticalLineTo(19f)
+                arcTo(2f, 2f, 0f, false, true, 19f, 21f)
+                horizontalLineTo(5f)
+                arcTo(2f, 2f, 0f, false, true, 3f, 19f)
+                verticalLineTo(15f)
+                moveTo(17f, 8f)
+                lineTo(12f, 3f)
+                lineTo(7f, 8f)
+                moveTo(12f, 3f)
+                verticalLineTo(15f)
+            }
+        }
+    }
+
     val Trash: ImageVector by lazy {
         icon("Trash") {
             path(

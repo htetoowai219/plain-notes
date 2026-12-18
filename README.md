@@ -39,7 +39,7 @@ You can also install the signed release APK (`plain-notes-v0.1.0.apk`) directly 
 - **Distraction-Free Markdown Editor:** Edit on a full-bleed canvas with borderless titles, subtle Matcha syntax tinting on `#` headings and `- [ ]` checklists, an interactive rendered `Preview` mode, and an above-keyboard formatting toolbar (`H`, `B`, `I`, `- [ ]`, `</>`) with 50-step Undo/Redo history.
 - **Exact & Repeating Reminders:** Schedule one-time or repeating (`Daily`, `Weekly`, `Monthly`) alerts backed by `AlarmManager` exact alarms and a `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` receiver so schedules survive reboots.
 - **Home-Screen To-Do Widget (4x2):** A resizable Jetpack Glance widget reads directly from Room so checking off a task updates the database immediately, and tapping `+` deep-links straight into the quick-add task sheet.
-- **Archive & `.zip` Export:** Restore or permanently delete archived tasks, notes, and reminders from a unified Archive screen. Export all active notes as `.md` files grouped into folder directories inside a `.zip` archive via Android's Storage Access Framework (`CreateDocument`).
+- **Archive, Export & Import:** Restore or permanently delete archived tasks, notes, and reminders from a unified Archive screen. Export all active notes as `.md` files grouped into folder directories inside a `.zip` archive, or import `.zip` archives and `.md` files back into Room via Android's Storage Access Framework with `Keep both`, `Skip existing`, or `Update existing` conflict handling.
 
 ## Design & Architecture
 

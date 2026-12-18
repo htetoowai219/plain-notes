@@ -17,12 +17,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,9 +37,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.plainsuite.plainnotes.R
+import com.plainsuite.plainnotes.data.repository.ImportConflictStrategy
+import com.plainsuite.plainnotes.data.repository.ImportPreview
+import com.plainsuite.plainnotes.ui.components.PlainBottomSheet
 import com.plainsuite.plainnotes.ui.components.PlainCard
+import com.plainsuite.plainnotes.ui.components.PlainFilterPill
 import com.plainsuite.plainnotes.ui.components.PlainIconButton
 import com.plainsuite.plainnotes.ui.components.PlainIcons
+import com.plainsuite.plainnotes.ui.components.PlainPrimaryButton
+import com.plainsuite.plainnotes.ui.components.PlainSecondaryButton
 import com.plainsuite.plainnotes.ui.components.PlainSwitch
 import com.plainsuite.plainnotes.ui.components.PlainTopBar
 import com.plainsuite.plainnotes.ui.theme.PlainShapes
@@ -57,6 +68,14 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             viewModel.exportNotes(context.contentResolver, uri)
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.inspectImportUri(context.contentResolver, uri)
         }
     }
 
@@ -209,9 +228,127 @@ fun SettingsScreen(
                         modifier = Modifier.size(20.dp)
                     )
                 }
+
+                // Import Notes (.zip / .md) Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PlainShapes.lg)
+                        .background(colors.surface)
+                        .border(1.dp, colors.border, PlainShapes.lg)
+                        .clickable {
+                            importLauncher.launch(
+                                arrayOf(
+                                    "application/zip",
+                                    "application/x-zip-compressed",
+                                    "text/markdown",
+                                    "text/plain",
+                                    "application/octet-stream"
+                                )
+                            )
+                        }
+                        .padding(PlainSpacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(PlainSpacing.xs)) {
+                        Text(
+                            text = "Import Notes (.zip / .md)",
+                            style = typography.titleMd,
+                            color = colors.onSurface
+                        )
+                        uiState.importStatus?.let { status ->
+                            Text(
+                                text = status,
+                                style = typography.monoSm,
+                                color = colors.primary
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = PlainIcons.Import,
+                        contentDescription = "Import notes",
+                        tint = colors.mutedText,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(PlainSpacing.lg))
+        }
+    }
+
+    uiState.pendingImport?.let { preview ->
+        ImportConfirmSheet(
+            preview = preview,
+            onDismiss = viewModel::dismissImportPreview,
+            onConfirm = viewModel::confirmImport
+        )
+    }
+}
+
+@Composable
+private fun ImportConfirmSheet(
+    preview: ImportPreview,
+    onDismiss: () -> Unit,
+    onConfirm: (ImportConflictStrategy) -> Unit
+) {
+    val colors = PlainTheme.colors
+    val typography = PlainTheme.typography
+    var strategy by rememberSaveable { mutableStateOf(ImportConflictStrategy.KEEP_BOTH) }
+
+    val noteLabel = if (preview.notes.size == 1) "1 note" else "${preview.notes.size} notes"
+    val folderLabel = if (preview.folderCount == 1) "1 folder" else "${preview.folderCount} folders"
+    val summary = if (preview.folderCount > 0) "$noteLabel · $folderLabel" else noteLabel
+
+    PlainBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "Import notes",
+            style = typography.titleMd,
+            color = colors.onSurface
+        )
+        Spacer(modifier = Modifier.height(PlainSpacing.xs))
+        Text(
+            text = summary,
+            style = typography.monoSm,
+            color = colors.primary
+        )
+
+        Spacer(modifier = Modifier.height(PlainSpacing.lg))
+
+        Text(
+            text = "If matching title exists",
+            style = typography.labelMd,
+            color = colors.mutedText
+        )
+        Spacer(modifier = Modifier.height(PlainSpacing.sm))
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(PlainSpacing.sm)) {
+            val options = listOf(
+                ImportConflictStrategy.KEEP_BOTH to "Keep both",
+                ImportConflictStrategy.SKIP_EXISTING to "Skip existing",
+                ImportConflictStrategy.UPDATE_EXISTING to "Update existing"
+            )
+            items(options, key = { it.first.name }) { (option, label) ->
+                PlainFilterPill(
+                    label = label,
+                    selected = strategy == option,
+                    onClick = { strategy = option }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(PlainSpacing.lg))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(PlainSpacing.sm, Alignment.End)
+        ) {
+            PlainSecondaryButton(text = "Cancel", onClick = onDismiss)
+            PlainPrimaryButton(
+                text = "Import",
+                onClick = { onConfirm(strategy) }
+            )
         }
     }
 }
