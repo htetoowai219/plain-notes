@@ -23,14 +23,15 @@
 git clone https://github.com/htetoowai219/plain-notes.git
 cd plain-notes
 
-# 2. Build the debug APK
+# 2. Build the debug APK (or signed release APK if keystore.properties is configured)
 ./gradlew assembleDebug
+# ./gradlew assembleRelease
 
 # 3. Install onto a connected Android device or emulator
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-You can also grab the prebuilt debug APK directly from the [v0.1.0 release](https://github.com/htetoowai219/plain-notes/releases/tag/v0.1.0).
+You can also install the signed release APK (`plain-notes-v0.1.0.apk`) directly from the [v0.1.0 release](https://github.com/htetoowai219/plain-notes/releases/tag/v0.1.0).
 
 ## Key Features
 - **Tasks & 24h Auto-Clear:** Keep an active task list alongside a `Crossed · Clears in 24h` section with filled Matcha checkboxes and strikethrough text. Swipe right to archive, swipe left to delete, or long-press for quick actions. When enabled, a periodic `WorkManager` job permanently clears completed tasks older than 24 hours.
