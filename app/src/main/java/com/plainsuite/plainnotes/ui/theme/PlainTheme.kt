@@ -1,0 +1,107 @@
+package com.plainsuite.plainnotes.ui.theme
+
+import android.app.Activity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+
+object PlainTheme {
+    val colors: PlainColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalPlainColors.current
+
+    val typography: PlainTypography
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalPlainTypography.current
+}
+
+@Composable
+fun PlainNotesTheme(
+    darkTheme: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val plainColors = if (darkTheme) DarkPlainColors else LightPlainColors
+    val plainTypography = PlainTypography()
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val insetsController = WindowCompat.getInsetsController(window, view)
+            insetsController.isAppearanceLightStatusBars = !darkTheme
+            insetsController.isAppearanceLightNavigationBars = !darkTheme
+        }
+    }
+
+    val materialColorScheme = if (darkTheme) {
+        darkColorScheme(
+            primary = plainColors.primary,
+            onPrimary = plainColors.onPrimary,
+            secondary = plainColors.secondary,
+            onSecondary = plainColors.onSecondary,
+            background = plainColors.background,
+            onBackground = plainColors.onBackground,
+            surface = plainColors.surface,
+            onSurface = plainColors.onSurface,
+            surfaceVariant = plainColors.navSurface,
+            onSurfaceVariant = plainColors.mutedText,
+            outline = plainColors.border,
+            error = plainColors.warning,
+            onError = plainColors.onWarning
+        )
+    } else {
+        lightColorScheme(
+            primary = plainColors.primary,
+            onPrimary = plainColors.onPrimary,
+            secondary = plainColors.secondary,
+            onSecondary = plainColors.onSecondary,
+            background = plainColors.background,
+            onBackground = plainColors.onBackground,
+            surface = plainColors.surface,
+            onSurface = plainColors.onSurface,
+            surfaceVariant = plainColors.navSurface,
+            onSurfaceVariant = plainColors.mutedText,
+            outline = plainColors.border,
+            error = plainColors.warning,
+            onError = plainColors.onWarning
+        )
+    }
+
+    val materialTypography = Typography(
+        headlineLarge = plainTypography.headlineLg,
+        headlineMedium = plainTypography.headlineMd,
+        titleMedium = plainTypography.titleMd,
+        bodyLarge = plainTypography.bodyMd,
+        bodyMedium = plainTypography.bodyMd,
+        bodySmall = plainTypography.bodySm,
+        labelMedium = plainTypography.labelMd
+    )
+
+    val materialShapes = Shapes(
+        small = PlainShapes.sm,
+        medium = PlainShapes.md,
+        large = PlainShapes.lg
+    )
+
+    CompositionLocalProvider(
+        LocalPlainColors provides plainColors,
+        LocalPlainTypography provides plainTypography
+    ) {
+        MaterialTheme(
+            colorScheme = materialColorScheme,
+            typography = materialTypography,
+            shapes = materialShapes,
+            content = content
+        )
+    }
+}

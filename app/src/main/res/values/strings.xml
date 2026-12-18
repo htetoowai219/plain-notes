@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Plain Notes</string>
+    <string name="widget_description">Quick view and completion for active Plain Tasks.</string>
+    <string name="notification_channel_reminders_name">Reminders</string>
+    <string name="notification_channel_reminders_desc">Scheduled reminder alerts from Plain Notes</string>
+</resources>

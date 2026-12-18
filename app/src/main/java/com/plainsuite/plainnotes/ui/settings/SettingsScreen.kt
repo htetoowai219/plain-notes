@@ -1,0 +1,246 @@
+package com.plainsuite.plainnotes.ui.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.plainsuite.plainnotes.R
+import com.plainsuite.plainnotes.ui.components.PlainCard
+import com.plainsuite.plainnotes.ui.components.PlainIconButton
+import com.plainsuite.plainnotes.ui.components.PlainIcons
+import com.plainsuite.plainnotes.ui.components.PlainSwitch
+import com.plainsuite.plainnotes.ui.components.PlainTopBar
+import com.plainsuite.plainnotes.ui.theme.PlainShapes
+import com.plainsuite.plainnotes.ui.theme.PlainSpacing
+import com.plainsuite.plainnotes.ui.theme.PlainTheme
+
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val colors = PlainTheme.colors
+    val typography = PlainTheme.typography
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportNotes(context.contentResolver, uri)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .navigationBarsPadding()
+    ) {
+        PlainTopBar(
+            title = "Settings",
+            navigationIcon = {
+                PlainIconButton(
+                    icon = PlainIcons.Back,
+                    contentDescription = "Back",
+                    onClick = onNavigateBack
+                )
+            }
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = PlainSpacing.lg, vertical = PlainSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(PlainSpacing.lg)
+        ) {
+            // About Card
+            PlainCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PlainSpacing.lg)
+                ) {
+                    Image(
+                        painter = painterResource(
+                            id = if (colors.isDark) R.drawable.ic_app_icon_dark else R.drawable.ic_app_icon_light
+                        ),
+                        contentDescription = "Plain Notes app icon",
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(PlainSpacing.xs)) {
+                        Text(
+                            text = "Plain Notes",
+                            style = typography.titleMd,
+                            color = colors.onSurface
+                        )
+                        Text(
+                            text = "v0.1.0 · Plain Suite",
+                            style = typography.monoSm,
+                            color = colors.mutedText
+                        )
+                    }
+                }
+            }
+
+            // Preferences Section
+            Column(verticalArrangement = Arrangement.spacedBy(PlainSpacing.sm)) {
+                // Theme Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PlainShapes.lg)
+                        .background(colors.surface)
+                        .border(1.dp, colors.border, PlainShapes.lg)
+                        .padding(horizontal = PlainSpacing.lg, vertical = PlainSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Theme",
+                        style = typography.titleMd,
+                        color = colors.onSurface
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .clip(PlainShapes.full)
+                            .background(colors.background)
+                            .border(1.dp, colors.border, PlainShapes.full)
+                            .padding(PlainSpacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(PlainSpacing.xs)
+                    ) {
+                        ThemePolarityPill(
+                            label = "Dark",
+                            selected = uiState.isDarkTheme,
+                            onClick = { viewModel.setDarkTheme(true) }
+                        )
+                        ThemePolarityPill(
+                            label = "Light",
+                            selected = !uiState.isDarkTheme,
+                            onClick = { viewModel.setDarkTheme(false) }
+                        )
+                    }
+                }
+
+                // Finished To-Do Auto-Clear Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PlainShapes.lg)
+                        .background(colors.surface)
+                        .border(1.dp, colors.border, PlainShapes.lg)
+                        .clickable { viewModel.setAutoClear(!uiState.autoClearCompletedTasks) }
+                        .padding(PlainSpacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Finished To-Do Auto-Clear",
+                        style = typography.titleMd,
+                        color = colors.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PlainSwitch(
+                        checked = uiState.autoClearCompletedTasks,
+                        onCheckedChange = viewModel::setAutoClear
+                    )
+                }
+
+                // Export Notes (.zip) Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PlainShapes.lg)
+                        .background(colors.surface)
+                        .border(1.dp, colors.border, PlainShapes.lg)
+                        .clickable { exportLauncher.launch("plain-notes-export.zip") }
+                        .padding(PlainSpacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(PlainSpacing.xs)) {
+                        Text(
+                            text = "Export Notes (.zip)",
+                            style = typography.titleMd,
+                            color = colors.onSurface
+                        )
+                        uiState.exportStatus?.let { status ->
+                            Text(
+                                text = status,
+                                style = typography.monoSm,
+                                color = colors.primary
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = PlainIcons.Export,
+                        contentDescription = "Export notes",
+                        tint = colors.mutedText,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(PlainSpacing.lg))
+        }
+    }
+}
+
+@Composable
+private fun ThemePolarityPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = PlainTheme.colors
+    val typography = PlainTheme.typography
+
+    Box(
+        modifier = Modifier
+            .clip(PlainShapes.full)
+            .background(if (selected) colors.surface else Color.Transparent)
+            .then(
+                if (selected) Modifier.border(1.dp, colors.primary, PlainShapes.full)
+                else Modifier
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = PlainSpacing.md, vertical = PlainSpacing.xs),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = typography.labelMd,
+            color = if (selected) colors.onSurface else colors.mutedText
+        )
+    }
+}
