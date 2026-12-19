@@ -11,5 +11,6 @@ data class TaskEntity(
     val isCompleted: Boolean = false,
     val completedAt: Long? = null,
     val isArchived: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val sortOrder: Int = 0
 )

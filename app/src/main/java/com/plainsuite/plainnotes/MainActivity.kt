@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.plainsuite.plainnotes.data.preferences.ThemeMode
 import com.plainsuite.plainnotes.ui.navigation.PlainNavHost
 import com.plainsuite.plainnotes.ui.navigation.PlainRoutes
 import com.plainsuite.plainnotes.ui.theme.PlainMotion
@@ -55,12 +57,18 @@ class MainActivity : ComponentActivity() {
         val appContainer = (application as PlainNotesApplication).container
 
         setContent {
-            val isDarkTheme by appContainer.preferencesRepository.isDarkTheme
-                .collectAsStateWithLifecycle(initialValue = true)
+            val themeMode by appContainer.preferencesRepository.themeMode
+                .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+            val systemInDark = isSystemInDarkTheme()
+            val isDarkTheme = when (themeMode) {
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+                ThemeMode.SYSTEM -> systemInDark
+            }
             var showBootSplash by remember { mutableStateOf(true) }
 
             LaunchedEffect(Unit) {
-                delay(420L)
+                delay(220L)
                 showBootSplash = false
             }
 
@@ -76,7 +84,7 @@ class MainActivity : ComponentActivity() {
 
                     AnimatedVisibility(
                         visible = showBootSplash,
-                        exit = fadeOut(animationSpec = tween(PlainMotion.SURFACE_ENTER_MS))
+                        exit = fadeOut(animationSpec = tween(PlainMotion.SURFACE_EXIT_MS))
                     ) {
                         BootSplashOverlay(isDarkTheme = isDarkTheme)
                     }

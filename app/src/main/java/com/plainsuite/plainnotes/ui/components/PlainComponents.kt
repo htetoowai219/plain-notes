@@ -1,11 +1,14 @@
 package com.plainsuite.plainnotes.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,33 +17,41 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.plainsuite.plainnotes.ui.theme.PlainMotion
 import com.plainsuite.plainnotes.ui.theme.PlainShapes
 import com.plainsuite.plainnotes.ui.theme.PlainSpacing
@@ -335,40 +346,84 @@ fun PlainSecondaryButton(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlainBottomSheet(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = PlainTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    var entered by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        entered = true
+    }
+
+    val progress by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = PlainMotion.SURFACE_ENTER_MS,
+            easing = FastOutSlowInEasing
+        ),
+        label = "sheetEnter"
+    )
+
+    Dialog(
         onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        shape = PlainShapes.lg,
-        containerColor = colors.surface,
-        contentColor = colors.onSurface,
-        tonalElevation = 0.dp,
-        scrimColor = Color.Black.copy(alpha = 0.45f),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = PlainSpacing.md, bottom = PlainSpacing.xs)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(PlainShapes.full)
-                    .background(colors.border)
-            )
-        }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PlainSpacing.lg)
-                .padding(bottom = PlainSpacing.xl),
-            content = content
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
         )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.45f * progress))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismissRequest
+                )
+                .imePadding(),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            val sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = progress
+                        translationY = (1f - progress) * 96f
+                    }
+                    .clip(sheetShape)
+                    .background(colors.surface)
+                    .border(1.dp, colors.border, sheetShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .navigationBarsPadding()
+                    .padding(horizontal = PlainSpacing.lg)
+                    .padding(bottom = PlainSpacing.xl),
+                horizontalAlignment = Alignment.Start
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = PlainSpacing.md, bottom = PlainSpacing.md),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(PlainShapes.full)
+                            .background(colors.border)
+                    )
+                }
+                content()
+            }
+        }
     }
 }
 

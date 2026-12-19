@@ -1,12 +1,18 @@
 package com.plainsuite.plainnotes.ui.editor
 
+import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.plainsuite.plainnotes.data.export.NoteDocumentExporter
 import com.plainsuite.plainnotes.data.local.entity.FolderEntity
 import com.plainsuite.plainnotes.data.local.entity.NoteEntity
+import com.plainsuite.plainnotes.data.media.NoteImageManager
 import com.plainsuite.plainnotes.data.repository.NoteRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class NoteEditorUiState(
     val isLoaded: Boolean = false,
@@ -28,12 +35,16 @@ data class NoteEditorUiState(
     val updatedAt: Long = System.currentTimeMillis(),
     val isPreviewMode: Boolean = false,
     val canUndo: Boolean = false,
-    val canRedo: Boolean = false
+    val canRedo: Boolean = false,
+    val attachedImages: List<String> = emptyList(),
+    val statusMessage: String? = null
 )
 
 class NoteEditorViewModel(
     private val noteId: Long,
-    private val noteRepository: NoteRepository
+    private val noteRepository: NoteRepository,
+    private val imageManager: NoteImageManager,
+    private val documentExporter: NoteDocumentExporter
 ) : ViewModel() {
 
     private val titleFlow = MutableStateFlow("")
@@ -45,11 +56,13 @@ class NoteEditorViewModel(
     private val isPreviewFlow = MutableStateFlow(false)
     private val undoStackSize = MutableStateFlow(0)
     private val redoStackSize = MutableStateFlow(0)
+    private val statusMessageFlow = MutableStateFlow<String?>(null)
 
     private val undoHistory = ArrayDeque<String>()
     private val redoHistory = ArrayDeque<String>()
     private var loadedEntity: NoteEntity? = null
     private var saveJob: Job? = null
+    private var statusJob: Job? = null
 
     val uiState: StateFlow<NoteEditorUiState> = combine(
         combine(titleFlow, contentFlow, folderIdFlow, isPinnedFlow, updatedAtFlow) { title, content, folderId, pinned, updatedAt ->
@@ -58,9 +71,10 @@ class NoteEditorViewModel(
         noteRepository.observeFolders(),
         isLoadedFlow,
         isPreviewFlow,
-        combine(undoStackSize, redoStackSize) { u, r -> u to r }
-    ) { draft, folders, loaded, preview, historySizes ->
+        combine(undoStackSize, redoStackSize, statusMessageFlow) { u, r, status -> Triple(u, r, status) }
+    ) { draft, folders, loaded, preview, meta ->
         val folderName = draft.folderId?.let { id -> folders.firstOrNull { it.id == id }?.name }
+        val images = NoteImageManager.extractImagePaths(draft.content.text)
         NoteEditorUiState(
             isLoaded = loaded,
             noteId = noteId,
@@ -72,8 +86,10 @@ class NoteEditorViewModel(
             isPinned = draft.isPinned,
             updatedAt = draft.updatedAt,
             isPreviewMode = preview,
-            canUndo = historySizes.first > 0,
-            canRedo = historySizes.second > 0
+            canUndo = meta.first > 0,
+            canRedo = meta.second > 0,
+            attachedImages = images,
+            statusMessage = meta.third
         )
     }.stateIn(
         scope = viewModelScope,
@@ -120,6 +136,90 @@ class NoteEditorViewModel(
     fun applyFormatting(transform: (TextFieldValue) -> TextFieldValue) {
         val next = transform(contentFlow.value)
         updateContent(next, recordHistory = true)
+    }
+
+    fun attachImage(contentResolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            val relativePath = runCatching {
+                imageManager.importFromUri(contentResolver, uri)
+            }.getOrNull()
+
+            if (relativePath == null) {
+                showTransientStatus("Could not attach image")
+                return@launch
+            }
+
+            applyFormatting { current ->
+                MarkdownFormatter.insertImage(current, relativePath)
+            }
+            saveJob?.cancel()
+            persistCurrentState()
+        }
+    }
+
+    fun removeAttachedImage(relativePath: String) {
+        applyFormatting { current ->
+            MarkdownFormatter.removeImageReference(current, relativePath)
+        }
+        viewModelScope.launch {
+            saveJob?.cancel()
+            persistCurrentState()
+            noteRepository.cleanupUnusedImages(listOf(relativePath))
+        }
+    }
+
+    suspend fun loadBitmapForDisplay(relativePath: String, maxDimension: Int): Bitmap? {
+        return withContext(Dispatchers.IO) {
+            imageManager.loadBitmap(relativePath, maxDimension = maxDimension)
+        }
+    }
+
+    fun suggestedExportBaseName(): String {
+        val clean = titleFlow.value.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        return clean.ifBlank { "plain-note-$noteId" }
+    }
+
+    fun exportToPdf(contentResolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            saveJob?.cancel()
+            persistCurrentState()
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri)?.use { stream ->
+                        documentExporter.exportToPdf(
+                            title = titleFlow.value,
+                            content = contentFlow.value.text,
+                            folderName = uiState.value.folderName,
+                            updatedAt = updatedAtFlow.value,
+                            outputStream = stream
+                        )
+                    } ?: error("Unable to open output stream")
+                }
+            }
+            showTransientStatus(if (result.isSuccess) "Saved PDF" else "PDF export failed")
+        }
+    }
+
+    fun exportAsImage(contentResolver: ContentResolver, uri: Uri, isDarkTheme: Boolean) {
+        viewModelScope.launch {
+            saveJob?.cancel()
+            persistCurrentState()
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri)?.use { stream ->
+                        documentExporter.exportAsImage(
+                            title = titleFlow.value,
+                            content = contentFlow.value.text,
+                            folderName = uiState.value.folderName,
+                            updatedAt = updatedAtFlow.value,
+                            isDarkTheme = isDarkTheme,
+                            outputStream = stream
+                        )
+                    } ?: error("Unable to open output stream")
+                }
+            }
+            showTransientStatus(if (result.isSuccess) "Saved image" else "Image export failed")
+        }
     }
 
     fun toggleChecklistLine(lineIndex: Int) {
@@ -196,6 +296,15 @@ class NoteEditorViewModel(
         }
     }
 
+    private fun showTransientStatus(message: String) {
+        statusJob?.cancel()
+        statusMessageFlow.value = message
+        statusJob = viewModelScope.launch {
+            delay(2_400L)
+            statusMessageFlow.value = null
+        }
+    }
+
     private fun scheduleSave() {
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
@@ -241,11 +350,18 @@ class NoteEditorViewModel(
 
     class Factory(
         private val noteId: Long,
-        private val noteRepository: NoteRepository
+        private val noteRepository: NoteRepository,
+        private val imageManager: NoteImageManager,
+        private val documentExporter: NoteDocumentExporter
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return NoteEditorViewModel(noteId, noteRepository) as T
+            return NoteEditorViewModel(
+                noteId = noteId,
+                noteRepository = noteRepository,
+                imageManager = imageManager,
+                documentExporter = documentExporter
+            ) as T
         }
     }
 }

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.plainsuite.plainnotes.data.preferences.PreferencesRepository
+import com.plainsuite.plainnotes.data.preferences.ThemeMode
 import com.plainsuite.plainnotes.data.repository.ImportConflictStrategy
 import com.plainsuite.plainnotes.data.repository.ImportPreview
 import com.plainsuite.plainnotes.data.repository.NoteRepository
@@ -19,7 +20,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class SettingsUiState(
-    val isDarkTheme: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val autoClearCompletedTasks: Boolean = true,
     val exportStatus: String? = null,
     val importStatus: String? = null,
@@ -37,14 +38,14 @@ class SettingsViewModel(
     private val pendingImportFlow = MutableStateFlow<ImportPreview?>(null)
 
     val uiState: StateFlow<SettingsUiState> = combine(
-        preferencesRepository.isDarkTheme,
+        preferencesRepository.themeMode,
         preferencesRepository.autoClearCompletedTasks,
         exportStatusFlow,
         importStatusFlow,
         pendingImportFlow
-    ) { isDark, autoClear, exportStatus, importStatus, pendingImport ->
+    ) { mode, autoClear, exportStatus, importStatus, pendingImport ->
         SettingsUiState(
-            isDarkTheme = isDark,
+            themeMode = mode,
             autoClearCompletedTasks = autoClear,
             exportStatus = exportStatus,
             importStatus = importStatus,
@@ -56,9 +57,9 @@ class SettingsViewModel(
         initialValue = SettingsUiState()
     )
 
-    fun setDarkTheme(isDark: Boolean) {
+    fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
-            preferencesRepository.setDarkTheme(isDark)
+            preferencesRepository.setThemeMode(mode)
             taskRepository.notifyWidgets()
         }
     }
@@ -116,7 +117,7 @@ class SettingsViewModel(
         pendingImportFlow.value = null
         viewModelScope.launch {
             val result = runCatching {
-                noteRepository.importNotes(preview.notes, strategy)
+                noteRepository.importNotes(preview.notes, strategy, preview.images)
             }
             importStatusFlow.value = result.fold(
                 onSuccess = { res ->

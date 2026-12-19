@@ -36,7 +36,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.plainsuite.plainnotes.BuildConfig
 import com.plainsuite.plainnotes.R
+import com.plainsuite.plainnotes.data.preferences.ThemeMode
 import com.plainsuite.plainnotes.data.repository.ImportConflictStrategy
 import com.plainsuite.plainnotes.data.repository.ImportPreview
 import com.plainsuite.plainnotes.ui.components.PlainBottomSheet
@@ -123,7 +125,7 @@ fun SettingsScreen(
                             color = colors.onSurface
                         )
                         Text(
-                            text = "v0.1.0 · Plain Suite",
+                            text = "v${BuildConfig.VERSION_NAME} · Plain Suite",
                             style = typography.monoSm,
                             color = colors.mutedText
                         )
@@ -133,16 +135,15 @@ fun SettingsScreen(
 
             // Preferences Section
             Column(verticalArrangement = Arrangement.spacedBy(PlainSpacing.sm)) {
-                // Theme Row
-                Row(
+                // Theme Card
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(PlainShapes.lg)
                         .background(colors.surface)
                         .border(1.dp, colors.border, PlainShapes.lg)
-                        .padding(horizontal = PlainSpacing.lg, vertical = PlainSpacing.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(PlainSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(PlainSpacing.md)
                 ) {
                     Text(
                         text = "Theme",
@@ -152,22 +153,21 @@ fun SettingsScreen(
 
                     Row(
                         modifier = Modifier
+                            .fillMaxWidth()
                             .clip(PlainShapes.full)
                             .background(colors.background)
                             .border(1.dp, colors.border, PlainShapes.full)
                             .padding(PlainSpacing.xs),
                         horizontalArrangement = Arrangement.spacedBy(PlainSpacing.xs)
                     ) {
-                        ThemePolarityPill(
-                            label = "Dark",
-                            selected = uiState.isDarkTheme,
-                            onClick = { viewModel.setDarkTheme(true) }
-                        )
-                        ThemePolarityPill(
-                            label = "Light",
-                            selected = !uiState.isDarkTheme,
-                            onClick = { viewModel.setDarkTheme(false) }
-                        )
+                        ThemeMode.entries.forEach { mode ->
+                            ThemePolarityPill(
+                                label = mode.label,
+                                selected = uiState.themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
@@ -357,13 +357,14 @@ private fun ImportConfirmSheet(
 private fun ThemePolarityPill(
     label: String,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = PlainTheme.colors
     val typography = PlainTheme.typography
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(PlainShapes.full)
             .background(if (selected) colors.surface else Color.Transparent)
             .then(
@@ -377,7 +378,8 @@ private fun ThemePolarityPill(
         Text(
             text = label,
             style = typography.labelMd,
-            color = if (selected) colors.onSurface else colors.mutedText
+            color = if (selected) colors.onSurface else colors.mutedText,
+            maxLines = 1
         )
     }
 }

@@ -1,23 +1,37 @@
 package com.plainsuite.plainnotes.ui.editor
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +41,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,10 +49,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.plainsuite.plainnotes.ui.components.PlainBottomSheet
 import com.plainsuite.plainnotes.ui.components.PlainCheckbox
@@ -46,6 +67,7 @@ import com.plainsuite.plainnotes.ui.components.PlainIcons
 import com.plainsuite.plainnotes.ui.components.PlainPrimaryButton
 import com.plainsuite.plainnotes.ui.components.PlainSecondaryButton
 import com.plainsuite.plainnotes.ui.theme.JetBrainsMonoFontFamily
+import com.plainsuite.plainnotes.ui.theme.PlainMotion
 import com.plainsuite.plainnotes.ui.theme.PlainShapes
 import com.plainsuite.plainnotes.ui.theme.PlainSpacing
 import com.plainsuite.plainnotes.ui.theme.PlainTheme
@@ -57,6 +79,7 @@ fun NoteEditorScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = PlainTheme.colors
     val typography = PlainTheme.typography
@@ -64,6 +87,31 @@ fun NoteEditorScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showMoveFolderSheet by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var viewingImagePath by remember { mutableStateOf<String?>(null) }
+
+    val pickImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.attachImage(context.contentResolver, uri)
+        }
+    }
+
+    val exportPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportToPdf(context.contentResolver, uri)
+        }
+    }
+
+    val exportImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("image/png")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportAsImage(context.contentResolver, uri, colors.isDark)
+        }
+    }
 
     val handleBack: () -> Unit = {
         viewModel.flushSaveAndDeleteIfBlank(onNavigateBack)
@@ -184,6 +232,48 @@ fun NoteEditorScreen(
                         DropdownMenuItem(
                             text = {
                                 Text(
+                                    text = "Export to PDF",
+                                    style = typography.bodySm,
+                                    color = colors.onSurface
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = PlainIcons.FileText,
+                                    contentDescription = null,
+                                    tint = colors.mutedText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                exportPdfLauncher.launch("${viewModel.suggestedExportBaseName()}.pdf")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Export as Image",
+                                    style = typography.bodySm,
+                                    color = colors.onSurface
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = PlainIcons.Image,
+                                    contentDescription = null,
+                                    tint = colors.mutedText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                exportImageLauncher.launch("${viewModel.suggestedExportBaseName()}.png")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
                                     text = "Delete",
                                     style = typography.bodySm,
                                     color = colors.warning
@@ -203,6 +293,31 @@ fun NoteEditorScreen(
                             }
                         )
                     }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = uiState.statusMessage != null,
+            enter = fadeIn(tween(PlainMotion.STATE_CHANGE_MS)),
+            exit = fadeOut(tween(PlainMotion.STATE_CHANGE_MS))
+        ) {
+            uiState.statusMessage?.let { message ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PlainSpacing.lg)
+                        .padding(bottom = PlainSpacing.sm)
+                        .clip(PlainShapes.md)
+                        .background(colors.surface)
+                        .border(1.dp, colors.primary, PlainShapes.md)
+                        .padding(horizontal = PlainSpacing.md, vertical = PlainSpacing.xs)
+                ) {
+                    Text(
+                        text = message,
+                        style = typography.monoSm,
+                        color = colors.primary
+                    )
                 }
             }
         }
@@ -243,12 +358,24 @@ fun NoteEditorScreen(
                 color = colors.mutedText
             )
 
+            if (!uiState.isPreviewMode && uiState.attachedImages.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(PlainSpacing.md))
+                AttachedImagesStrip(
+                    imagePaths = uiState.attachedImages,
+                    loadBitmap = { path -> viewModel.loadBitmapForDisplay(path, maxDimension = 360) },
+                    onOpenImage = { viewingImagePath = it },
+                    onRemoveImage = viewModel::removeAttachedImage
+                )
+            }
+
             Spacer(modifier = Modifier.height(PlainSpacing.lg))
 
             if (uiState.isPreviewMode) {
                 MarkdownPreviewCanvas(
                     content = uiState.content.text,
-                    onToggleChecklistLine = viewModel::toggleChecklistLine
+                    onToggleChecklistLine = viewModel::toggleChecklistLine,
+                    loadBitmap = { path -> viewModel.loadBitmapForDisplay(path, maxDimension = 1400) },
+                    onOpenImage = { viewingImagePath = it }
                 )
             } else {
                 val visualTransformation = remember(colors.primary, colors.mutedText) {
@@ -290,10 +417,23 @@ fun NoteEditorScreen(
                 onItalic = { viewModel.applyFormatting { MarkdownFormatter.wrapSelection(it, "*") } },
                 onChecklist = { viewModel.applyFormatting(MarkdownFormatter::toggleChecklist) },
                 onCode = { viewModel.applyFormatting { MarkdownFormatter.wrapSelection(it, "`") } },
+                onInsertImage = {
+                    pickImageLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
                 onUndo = viewModel::undo,
                 onRedo = viewModel::redo
             )
         }
+    }
+
+    viewingImagePath?.let { path ->
+        FullscreenImageDialog(
+            relativePath = path,
+            loadBitmap = { viewModel.loadBitmapForDisplay(path, maxDimension = 2048) },
+            onDismiss = { viewingImagePath = null }
+        )
     }
 
     if (showMoveFolderSheet) {
@@ -358,6 +498,115 @@ fun NoteEditorScreen(
 }
 
 @Composable
+private fun AttachedImagesStrip(
+    imagePaths: List<String>,
+    loadBitmap: suspend (String) -> Bitmap?,
+    onOpenImage: (String) -> Unit,
+    onRemoveImage: (String) -> Unit
+) {
+    val colors = PlainTheme.colors
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(PlainSpacing.sm)
+    ) {
+        items(imagePaths, key = { it }) { path ->
+            var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
+            LaunchedEffect(path) {
+                bitmap = loadBitmap(path)
+            }
+            Box(
+                modifier = Modifier
+                    .size(68.dp)
+                    .clip(PlainShapes.md)
+                    .background(colors.surface)
+                    .border(1.dp, colors.border, PlainShapes.md)
+                    .clickable { onOpenImage(path) }
+            ) {
+                bitmap?.let { bmp ->
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Attached image",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(20.dp)
+                        .clip(PlainShapes.full)
+                        .background(colors.background.copy(alpha = 0.88f))
+                        .border(1.dp, colors.border, PlainShapes.full)
+                        .clickable { onRemoveImage(path) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = PlainIcons.Close,
+                        contentDescription = "Remove image",
+                        tint = colors.onSurface,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullscreenImageDialog(
+    relativePath: String,
+    loadBitmap: suspend () -> Bitmap?,
+    onDismiss: () -> Unit
+) {
+    val colors = PlainTheme.colors
+    var bitmap by remember(relativePath) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(relativePath) {
+        bitmap = loadBitmap()
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.92f))
+                .clickable(onClick = onDismiss)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(PlainSpacing.lg)
+        ) {
+            PlainIconButton(
+                icon = PlainIcons.Close,
+                contentDescription = "Close image preview",
+                tint = Color.White,
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .clip(PlainShapes.full)
+                    .background(colors.surface.copy(alpha = 0.85f))
+            )
+
+            bitmap?.let { bmp ->
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "Full image preview",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 48.dp)
+                        .align(Alignment.Center)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun MarkdownFormattingBar(
     canUndo: Boolean,
     canRedo: Boolean,
@@ -366,11 +615,11 @@ private fun MarkdownFormattingBar(
     onItalic: () -> Unit,
     onChecklist: () -> Unit,
     onCode: () -> Unit,
+    onInsertImage: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit
 ) {
     val colors = PlainTheme.colors
-    val typography = PlainTheme.typography
 
     Column(
         modifier = Modifier
@@ -392,6 +641,9 @@ private fun MarkdownFormattingBar(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(PlainSpacing.xs)
             ) {
@@ -408,6 +660,14 @@ private fun MarkdownFormattingBar(
                     label = "</>",
                     compactPadding = true,
                     onClick = onCode
+                )
+                PlainIconButton(
+                    icon = PlainIcons.Image,
+                    contentDescription = "Insert image",
+                    tint = colors.onSurface,
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    onClick = onInsertImage
                 )
             }
 
@@ -453,7 +713,7 @@ private fun MarkdownFormattingBar(
 private fun ToolbarTextButton(
     label: String,
     onClick: () -> Unit,
-    textColor: androidx.compose.ui.graphics.Color = PlainTheme.colors.onSurface,
+    textColor: Color = PlainTheme.colors.onSurface,
     compactPadding: Boolean = false
 ) {
     Box(
@@ -475,7 +735,9 @@ private fun ToolbarTextButton(
 @Composable
 private fun MarkdownPreviewCanvas(
     content: String,
-    onToggleChecklistLine: (Int) -> Unit
+    onToggleChecklistLine: (Int) -> Unit,
+    loadBitmap: suspend (String) -> Bitmap?,
+    onOpenImage: (String) -> Unit
 ) {
     val colors = PlainTheme.colors
     val typography = PlainTheme.typography
@@ -499,6 +761,7 @@ private fun MarkdownPreviewCanvas(
         var inCodeBlock = false
         lines.forEachIndexed { index, rawLine ->
             val trimmed = rawLine.trimStart()
+            val imageLine = MarkdownFormatter.parseImageLine(trimmed)
             when {
                 trimmed.startsWith("```") -> {
                     inCodeBlock = !inCodeBlock
@@ -518,6 +781,15 @@ private fun MarkdownPreviewCanvas(
                             color = colors.onSurface
                         )
                     }
+                }
+                imageLine != null -> {
+                    val (alt, path) = imageLine
+                    NotePreviewImageBlock(
+                        alt = alt,
+                        path = path,
+                        loadBitmap = { loadBitmap(path) },
+                        onClick = { onOpenImage(path) }
+                    )
                 }
                 trimmed.startsWith("### ") -> {
                     Text(
@@ -608,6 +880,53 @@ private fun MarkdownPreviewCanvas(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NotePreviewImageBlock(
+    alt: String,
+    path: String,
+    loadBitmap: suspend () -> Bitmap?,
+    onClick: () -> Unit
+) {
+    val colors = PlainTheme.colors
+    val typography = PlainTheme.typography
+    var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(path) {
+        bitmap = loadBitmap()
+    }
+
+    val bmp = bitmap
+    if (bmp != null && bmp.width > 0 && bmp.height > 0) {
+        val ratio = bmp.width.toFloat() / bmp.height.toFloat()
+        Image(
+            bitmap = bmp.asImageBitmap(),
+            contentDescription = alt.ifBlank { "Note image" },
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .aspectRatio(ratio, matchHeightConstraintsFirst = false)
+                .clip(PlainShapes.md)
+                .border(1.dp, colors.border, PlainShapes.md)
+                .clickable(onClick = onClick)
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(PlainShapes.md)
+                .background(colors.surface)
+                .border(1.dp, colors.border, PlainShapes.md)
+                .padding(PlainSpacing.md)
+        ) {
+            Text(
+                text = alt.ifBlank { "Image unavailable" },
+                style = typography.monoSm,
+                color = colors.mutedText
+            )
         }
     }
 }

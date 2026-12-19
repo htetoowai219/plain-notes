@@ -557,4 +557,78 @@ object PlainIcons {
             }
         }
     }
+
+    val DragHandle: ImageVector by lazy {
+        icon("DragHandle") {
+            path(
+                stroke = stroke,
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5f, 7f)
+                horizontalLineTo(19f)
+                moveTo(5f, 12f)
+                horizontalLineTo(19f)
+                moveTo(5f, 17f)
+                horizontalLineTo(19f)
+            }
+        }
+    }
+
+    val Image: ImageVector by lazy {
+        icon("Image") {
+            path(
+                stroke = stroke,
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5f, 3f)
+                horizontalLineTo(19f)
+                arcTo(2f, 2f, 0f, false, true, 21f, 5f)
+                verticalLineTo(19f)
+                arcTo(2f, 2f, 0f, false, true, 19f, 21f)
+                horizontalLineTo(5f)
+                arcTo(2f, 2f, 0f, false, true, 3f, 19f)
+                verticalLineTo(5f)
+                arcTo(2f, 2f, 0f, false, true, 5f, 3f)
+                close()
+                moveTo(9.5f, 8.5f)
+                arcTo(1.5f, 1.5f, 0f, true, true, 6.5f, 8.5f)
+                arcTo(1.5f, 1.5f, 0f, true, true, 9.5f, 8.5f)
+                moveTo(21f, 15f)
+                lineTo(16f, 10f)
+                lineTo(5f, 21f)
+            }
+        }
+    }
+
+    val FileText: ImageVector by lazy {
+        icon("FileText") {
+            path(
+                stroke = stroke,
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(14f, 2f)
+                horizontalLineTo(6f)
+                arcTo(2f, 2f, 0f, false, false, 4f, 4f)
+                verticalLineTo(20f)
+                arcTo(2f, 2f, 0f, false, false, 6f, 22f)
+                horizontalLineTo(18f)
+                arcTo(2f, 2f, 0f, false, false, 20f, 20f)
+                verticalLineTo(8f)
+                close()
+                moveTo(14f, 2f)
+                verticalLineTo(8f)
+                horizontalLineTo(20f)
+                moveTo(8f, 13f)
+                horizontalLineTo(16f)
+                moveTo(8f, 17f)
+                horizontalLineTo(13f)
+            }
+        }
+    }
 }

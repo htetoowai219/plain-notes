@@ -4,6 +4,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,8 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,8 +33,10 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,10 +45,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.plainsuite.plainnotes.data.local.entity.TaskEntity
 import com.plainsuite.plainnotes.ui.components.PlainBottomSheet
@@ -54,6 +66,7 @@ import com.plainsuite.plainnotes.ui.components.PlainTopBar
 import com.plainsuite.plainnotes.ui.theme.PlainShapes
 import com.plainsuite.plainnotes.ui.theme.PlainSpacing
 import com.plainsuite.plainnotes.ui.theme.PlainTheme
+import kotlinx.coroutines.delay
 
 @Composable
 fun TasksScreen(
@@ -67,6 +80,44 @@ fun TasksScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddSheet by rememberSaveable { mutableStateOf(false) }
     var actionTargetTask by remember { mutableStateOf<TaskEntity?>(null) }
+
+    val listState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+    var localActiveTasks by remember { mutableStateOf(uiState.activeTasks) }
+    var draggingTaskId by remember { mutableStateOf<Long?>(null) }
+    var dragDeltaY by remember { mutableFloatStateOf(0f) }
+
+    val latestActiveTasks by rememberUpdatedState(uiState.activeTasks)
+    val latestLocalActiveTasks by rememberUpdatedState(localActiveTasks)
+
+    LaunchedEffect(uiState.activeTasks) {
+        if (draggingTaskId == null) {
+            localActiveTasks = uiState.activeTasks
+        }
+    }
+
+    LaunchedEffect(draggingTaskId) {
+        val activeId = draggingTaskId ?: return@LaunchedEffect
+        while (draggingTaskId == activeId) {
+            val layoutInfo = listState.layoutInfo
+            val info = layoutInfo.visibleItemsInfo.firstOrNull { it.key == activeId }
+            if (info != null) {
+                val topEdge = info.offset + dragDeltaY
+                val bottomEdge = topEdge + info.size
+                val viewportTop = layoutInfo.viewportStartOffset + 64f
+                val viewportBottom = layoutInfo.viewportEndOffset - 64f
+                val scrollStep = when {
+                    topEdge < viewportTop && listState.canScrollBackward -> -18f
+                    bottomEdge > viewportBottom && listState.canScrollForward -> 18f
+                    else -> 0f
+                }
+                if (scrollStep != 0f) {
+                    listState.scrollBy(scrollStep)
+                }
+            }
+            delay(16L)
+        }
+    }
 
     LaunchedEffect(openQuickAddSignal) {
         if (openQuickAddSignal > 0) {
@@ -97,7 +148,7 @@ fun TasksScreen(
                 }
             )
 
-            if (uiState.activeTasks.isEmpty() && uiState.completedTasks.isEmpty()) {
+            if (localActiveTasks.isEmpty() && uiState.completedTasks.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -112,6 +163,7 @@ fun TasksScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = PlainSpacing.lg,
@@ -121,9 +173,92 @@ fun TasksScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(PlainSpacing.sm)
                 ) {
-                    items(uiState.activeTasks, key = { it.id }) { task ->
+                    itemsIndexed(localActiveTasks, key = { _, task -> task.id }) { index, task ->
+                        val isDragging = draggingTaskId == task.id
+                        val currentIndex by rememberUpdatedState(index)
+
+                        val dragModifier = Modifier.pointerInput(task.id) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    draggingTaskId = task.id
+                                    dragDeltaY = 0f
+                                },
+                                onDragEnd = {
+                                    if (draggingTaskId == task.id) {
+                                        val orderedIds = latestLocalActiveTasks.map { it.id }
+                                        draggingTaskId = null
+                                        dragDeltaY = 0f
+                                        viewModel.reorderActiveTasks(orderedIds)
+                                    }
+                                },
+                                onDragCancel = {
+                                    draggingTaskId = null
+                                    dragDeltaY = 0f
+                                    localActiveTasks = latestActiveTasks
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    if (draggingTaskId != task.id) return@detectDragGestures
+                                    dragDeltaY += dragAmount.y
+
+                                    val layoutInfo = listState.layoutInfo
+                                    val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull {
+                                        it.key == task.id
+                                    } ?: return@detectDragGestures
+                                    val draggedCenter = itemInfo.offset + itemInfo.size / 2f + dragDeltaY
+                                    val tasksNow = latestLocalActiveTasks
+                                    val idx = currentIndex
+                                    if (idx !in tasksNow.indices) return@detectDragGestures
+
+                                    val nextInfo = layoutInfo.visibleItemsInfo.firstOrNull {
+                                        it.index == itemInfo.index + 1 && it.key is Long
+                                    }
+                                    val prevInfo = layoutInfo.visibleItemsInfo.firstOrNull {
+                                        it.index == itemInfo.index - 1 && it.key is Long
+                                    }
+
+                                    when {
+                                        nextInfo != null && idx + 1 < tasksNow.size &&
+                                            draggedCenter > nextInfo.offset + nextInfo.size / 2f -> {
+                                            val mutable = tasksNow.toMutableList()
+                                            val moved = mutable.removeAt(idx)
+                                            mutable.add(idx + 1, moved)
+                                            localActiveTasks = mutable
+                                            val swapDelta = (nextInfo.offset + nextInfo.size - itemInfo.size) - itemInfo.offset
+                                            dragDeltaY -= swapDelta
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        prevInfo != null && idx - 1 >= 0 &&
+                                            draggedCenter < prevInfo.offset + prevInfo.size / 2f -> {
+                                            val mutable = tasksNow.toMutableList()
+                                            val moved = mutable.removeAt(idx)
+                                            mutable.add(idx - 1, moved)
+                                            localActiveTasks = mutable
+                                            val swapDelta = prevInfo.offset - itemInfo.offset
+                                            dragDeltaY -= swapDelta
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
+                                }
+                            )
+                        }
+
+                        val rowContainerModifier = if (isDragging) {
+                            Modifier
+                                .zIndex(1f)
+                                .graphicsLayer { translationY = dragDeltaY }
+                        } else {
+                            Modifier.animateItem()
+                        }
+
                         SwipeableTaskRow(
                             task = task,
+                            modifier = rowContainerModifier,
+                            gesturesEnabled = draggingTaskId == null,
+                            showDragHandle = true,
+                            isDragging = isDragging,
+                            dragModifier = dragModifier,
                             onToggle = { viewModel.toggleTask(task.id) },
                             onLongPress = { actionTargetTask = task },
                             onArchive = { viewModel.archiveTask(task.id) },
@@ -203,7 +338,12 @@ private fun SwipeableTaskRow(
     onToggle: () -> Unit,
     onLongPress: () -> Unit,
     onArchive: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    gesturesEnabled: Boolean = true,
+    showDragHandle: Boolean = false,
+    isDragging: Boolean = false,
+    dragModifier: Modifier = Modifier
 ) {
     val colors = PlainTheme.colors
     val dismissState = rememberSwipeToDismissBoxState(
@@ -224,6 +364,8 @@ private fun SwipeableTaskRow(
 
     SwipeToDismissBox(
         state = dismissState,
+        modifier = modifier,
+        gesturesEnabled = gesturesEnabled,
         backgroundContent = {
             val direction = dismissState.dismissDirection
             val isArchive = direction == SwipeToDismissBoxValue.StartToEnd
@@ -251,7 +393,10 @@ private fun SwipeableTaskRow(
         TaskRowCard(
             task = task,
             onClick = onToggle,
-            onLongClick = onLongPress
+            onLongClick = onLongPress,
+            showDragHandle = showDragHandle,
+            isDragging = isDragging,
+            dragModifier = dragModifier
         )
     }
 }
@@ -262,22 +407,31 @@ fun TaskRowCard(
     task: TaskEntity,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDragHandle: Boolean = false,
+    isDragging: Boolean = false,
+    dragModifier: Modifier = Modifier
 ) {
     val colors = PlainTheme.colors
     val typography = PlainTheme.typography
+    val borderColor = if (isDragging) colors.primary else colors.border
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(PlainShapes.md)
             .background(colors.surface)
-            .border(1.dp, colors.border, PlainShapes.md)
+            .border(1.dp, borderColor, PlainShapes.md)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(horizontal = PlainSpacing.lg, vertical = PlainSpacing.md),
+            .padding(
+                start = PlainSpacing.lg,
+                end = if (showDragHandle) PlainSpacing.sm else PlainSpacing.lg,
+                top = PlainSpacing.md,
+                bottom = PlainSpacing.md
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PlainSpacing.md)
     ) {
@@ -293,6 +447,20 @@ fun TaskRowCard(
             color = if (task.isCompleted) colors.mutedText else colors.onSurface,
             modifier = Modifier.weight(1f)
         )
+        if (showDragHandle) {
+            Box(
+                modifier = dragModifier
+                    .size(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = PlainIcons.DragHandle,
+                    contentDescription = "Reorder task",
+                    tint = if (isDragging) colors.primary else colors.mutedText,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
     }
 }
 

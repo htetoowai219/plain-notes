@@ -25,6 +25,8 @@ object PlainShapes {
 
 @Immutable
 object PlainMotion {
-    const val STATE_CHANGE_MS = 100
-    const val SURFACE_ENTER_MS = 180
+    const val STATE_CHANGE_MS = 75
+    const val TAB_TRANSITION_MS = 90
+    const val SURFACE_ENTER_MS = 140
+    const val SURFACE_EXIT_MS = 100
 }

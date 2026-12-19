@@ -6,11 +6,14 @@ import com.plainsuite.plainnotes.data.local.dao.FolderDao
 import com.plainsuite.plainnotes.data.local.dao.NoteDao
 import com.plainsuite.plainnotes.data.local.entity.FolderEntity
 import com.plainsuite.plainnotes.data.local.entity.NoteEntity
+import com.plainsuite.plainnotes.data.media.NoteImageManager
+import com.plainsuite.plainnotes.data.preferences.PreferencesRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
@@ -29,9 +32,15 @@ data class ImportedNotePreview(
     val folderName: String?
 )
 
+class ImportedImageAsset(
+    val fileName: String,
+    val bytes: ByteArray
+)
+
 data class ImportPreview(
     val notes: List<ImportedNotePreview>,
-    val folderCount: Int
+    val folderCount: Int,
+    val images: List<ImportedImageAsset> = emptyList()
 )
 
 data class ImportResult(
@@ -43,7 +52,8 @@ data class ImportResult(
 class NoteRepository(
     private val database: PlainNotesDatabase,
     private val noteDao: NoteDao,
-    private val folderDao: FolderDao
+    private val folderDao: FolderDao,
+    private val imageManager: NoteImageManager
 ) {
     fun observeActiveNotes(): Flow<List<NoteEntity>> = noteDao.observeActiveNotes()
 
@@ -90,8 +100,46 @@ class NoteRepository(
         noteDao.update(note.copy(isArchived = false))
     }
 
+    suspend fun seedWelcomeNoteIfNeeded(preferencesRepository: PreferencesRepository) {
+        if (preferencesRepository.isWelcomeNoteSeeded()) return
+        val existingNotes = noteDao.getAllNotesSnapshot()
+        val hasWelcome = existingNotes.any {
+            it.title.equals(WELCOME_NOTE_TITLE, ignoreCase = true)
+        }
+        if (!hasWelcome) {
+            noteDao.insert(
+                NoteEntity(
+                    title = WELCOME_NOTE_TITLE,
+                    content = WELCOME_NOTE_CONTENT,
+                    isPinned = false,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+        preferencesRepository.markWelcomeNoteSeeded()
+    }
+
     suspend fun deleteNote(noteId: Long) {
+        val target = noteDao.getById(noteId)
         noteDao.deleteById(noteId)
+        if (target != null) {
+            cleanupUnusedImages(NoteImageManager.extractImagePaths(target.content))
+        }
+    }
+
+    suspend fun cleanupUnusedImages(candidatePaths: List<String>) {
+        if (candidatePaths.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            val allNotes = noteDao.getAllNotesSnapshot()
+            val stillReferenced = allNotes
+                .flatMap { NoteImageManager.extractImagePaths(it.content) }
+                .toSet()
+            for (path in candidatePaths) {
+                if (path !in stillReferenced) {
+                    imageManager.deleteIfExists(path)
+                }
+            }
+        }
     }
 
     suspend fun createFolder(name: String): Long? {
@@ -109,9 +157,11 @@ class NoteRepository(
         val folders = folderDao.getAllSnapshot().associateBy { it.id }
         val notes = noteDao.getActiveNotesSnapshot()
         val usedPaths = mutableSetOf<String>()
+        val referencedImages = linkedSetOf<String>()
 
         ZipOutputStream(outputStream).use { zip ->
             for (note in notes) {
+                referencedImages.addAll(NoteImageManager.extractImagePaths(note.content))
                 val folderSegment = sanitizeFileName(
                     note.folderId?.let { folders[it]?.name } ?: "Uncategorized"
                 )
@@ -132,6 +182,16 @@ class NoteRepository(
                 zip.write(body.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
+
+            for (imagePath in referencedImages) {
+                val file = imageManager.resolveImageFile(imagePath) ?: continue
+                val zipImagePath = "${NoteImageManager.IMAGE_DIR_NAME}/${file.name}"
+                if (usedPaths.add(zipImagePath)) {
+                    zip.putNextEntry(ZipEntry(zipImagePath))
+                    file.inputStream().use { input -> input.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
         }
         notes.size
     }
@@ -147,23 +207,28 @@ class NoteRepository(
             val isZip = (b0 == 0x50 && b1 == 0x4B) ||
                 (fileName?.endsWith(".zip", ignoreCase = true) == true)
 
-            val parsedNotes = if (isZip) {
-                parseZipEntries(buffered)
+            if (isZip) {
+                parseZipArchive(buffered)
             } else {
                 val raw = readBytesLimited(buffered).toString(Charsets.UTF_8)
                 val fallbackTitle = stripExtension(fileName ?: "Imported Note")
-                listOf(parseMarkdownText(raw, fallbackTitle, folderName = null))
+                ImportPreview(
+                    notes = listOf(parseMarkdownText(raw, fallbackTitle, folderName = null)),
+                    folderCount = 0
+                )
             }
-
-            val folderNames = parsedNotes.mapNotNull { it.folderName?.lowercase() }.toSet()
-            ImportPreview(notes = parsedNotes, folderCount = folderNames.size)
         }
 
     suspend fun importNotes(
         notes: List<ImportedNotePreview>,
-        strategy: ImportConflictStrategy
+        strategy: ImportConflictStrategy,
+        images: List<ImportedImageAsset> = emptyList()
     ): ImportResult = withContext(Dispatchers.IO) {
         if (notes.isEmpty()) return@withContext ImportResult(0, 0, 0)
+
+        for (asset in images) {
+            imageManager.saveRawImageBytes(asset.fileName, asset.bytes)
+        }
 
         var importedCount = 0
         var updatedCount = 0
@@ -267,8 +332,9 @@ class NoteRepository(
         )
     }
 
-    private fun parseZipEntries(inputStream: InputStream): List<ImportedNotePreview> {
-        val result = mutableListOf<ImportedNotePreview>()
+    private fun parseZipArchive(inputStream: InputStream): ImportPreview {
+        val notes = mutableListOf<ImportedNotePreview>()
+        val images = mutableListOf<ImportedImageAsset>()
         ZipInputStream(inputStream).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
@@ -280,24 +346,40 @@ class NoteRepository(
                     val fileSegment = segments.lastOrNull() ?: ""
                     val isMarkdown = fileSegment.endsWith(".md", ignoreCase = true) ||
                         fileSegment.endsWith(".markdown", ignoreCase = true)
+                    val isBundledImage = segments.size == 2 &&
+                        segments.first() == NoteImageManager.IMAGE_DIR_NAME &&
+                        NoteImageManager.isSupportedImageName(fileSegment)
 
-                    if (!hasUnsafeSegment && !isMacOsMeta && isMarkdown && segments.isNotEmpty()) {
-                        val folderName = if (segments.size >= 2) {
-                            val top = segments.first().trim()
-                            if (top.equals("Uncategorized", ignoreCase = true)) null else top
-                        } else {
-                            null
+                    when {
+                        !hasUnsafeSegment && !isMacOsMeta && isMarkdown && segments.isNotEmpty() -> {
+                            val folderName = if (segments.size >= 2) {
+                                val top = segments.first().trim()
+                                if (top.equals("Uncategorized", ignoreCase = true)) null else top
+                            } else {
+                                null
+                            }
+                            val raw = readBytesLimited(zip).toString(Charsets.UTF_8)
+                            val fallbackTitle = stripExtension(fileSegment)
+                            notes.add(parseMarkdownText(raw, fallbackTitle, folderName))
                         }
-                        val raw = readBytesLimited(zip).toString(Charsets.UTF_8)
-                        val fallbackTitle = stripExtension(fileSegment)
-                        result.add(parseMarkdownText(raw, fallbackTitle, folderName))
+                        !hasUnsafeSegment && !isMacOsMeta && isBundledImage -> {
+                            val imageBytes = readBytesLimited(zip, maxBytes = 15 * 1024 * 1024)
+                            if (imageBytes.isNotEmpty()) {
+                                images.add(ImportedImageAsset(fileName = fileSegment, bytes = imageBytes))
+                            }
+                        }
                     }
                 }
                 zip.closeEntry()
                 entry = zip.nextEntry
             }
         }
-        return result
+        val folderNames = notes.mapNotNull { it.folderName?.lowercase() }.toSet()
+        return ImportPreview(
+            notes = notes,
+            folderCount = folderNames.size,
+            images = images
+        )
     }
 
     private fun parseMarkdownText(
@@ -356,5 +438,25 @@ class NoteRepository(
     private fun sanitizeFileName(raw: String): String {
         val cleaned = raw.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
         return cleaned.ifBlank { "Untitled" }
+    }
+
+    companion object {
+        const val WELCOME_NOTE_TITLE = "Welcome to Plain Notes"
+
+        val WELCOME_NOTE_CONTENT = """
+            A quiet, offline-first space for tasks, Markdown notes, and reminders.
+
+            ## What you can do here
+            - [x] Write in Markdown with subtle Matcha syntax highlighting
+            - [ ] Tap Preview to render headings, checklists, code, and images
+            - [ ] Insert photos from the toolbar above the keyboard
+            - [ ] Export any note to PDF or Image from the top-right menu
+            - [ ] Organize notes with folders and pin favorites to the top
+
+            ## Formatting essentials
+            Use the toolbar for **bold**, *italic*, `inline code`, `#` headings, and `- [ ]` checklists.
+
+            Back up or move your library anytime in Settings via .zip or .md import and export.
+        """.trimIndent()
     }
 }

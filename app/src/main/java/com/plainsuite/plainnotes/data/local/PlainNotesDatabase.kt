@@ -5,6 +5,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.plainsuite.plainnotes.data.local.dao.FolderDao
 import com.plainsuite.plainnotes.data.local.dao.NoteDao
 import com.plainsuite.plainnotes.data.local.dao.ReminderDao
@@ -21,7 +23,7 @@ import com.plainsuite.plainnotes.data.local.entity.TaskEntity
         NoteEntity::class,
         ReminderEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -35,13 +37,22 @@ abstract class PlainNotesDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: PlainNotesDatabase? = null
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN sortOrder INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): PlainNotesDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     PlainNotesDatabase::class.java,
                     "plain_notes.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

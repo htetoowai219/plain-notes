@@ -1,5 +1,11 @@
 package com.plainsuite.plainnotes.ui.navigation
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -45,6 +51,7 @@ import com.plainsuite.plainnotes.ui.settings.SettingsScreen
 import com.plainsuite.plainnotes.ui.settings.SettingsViewModel
 import com.plainsuite.plainnotes.ui.tasks.TasksScreen
 import com.plainsuite.plainnotes.ui.tasks.TasksViewModel
+import com.plainsuite.plainnotes.ui.theme.PlainMotion
 import com.plainsuite.plainnotes.ui.theme.PlainSpacing
 import com.plainsuite.plainnotes.ui.theme.PlainTheme
 
@@ -106,10 +113,50 @@ fun PlainNavHost(
             .fillMaxSize()
             .background(PlainTheme.colors.background)
     ) {
+        val topLevelRoutes = setOf(
+            PlainRoutes.TASKS,
+            PlainRoutes.NOTES,
+            PlainRoutes.REMINDERS
+        )
+
         Box(modifier = Modifier.weight(1f)) {
             NavHost(
                 navController = navController,
-                startDestination = PlainRoutes.TASKS
+                startDestination = PlainRoutes.TASKS,
+                enterTransition = {
+                    val isTabSwitch = initialState.destination.route in topLevelRoutes &&
+                        targetState.destination.route in topLevelRoutes
+                    if (isTabSwitch) {
+                        fadeIn(tween(PlainMotion.TAB_TRANSITION_MS))
+                    } else {
+                        slideInHorizontally(
+                            animationSpec = tween(
+                                durationMillis = PlainMotion.SURFACE_ENTER_MS,
+                                easing = FastOutSlowInEasing
+                            )
+                        ) { it / 10 } + fadeIn(tween(PlainMotion.TAB_TRANSITION_MS))
+                    }
+                },
+                exitTransition = {
+                    val isTabSwitch = initialState.destination.route in topLevelRoutes &&
+                        targetState.destination.route in topLevelRoutes
+                    if (isTabSwitch) {
+                        fadeOut(tween(PlainMotion.TAB_TRANSITION_MS))
+                    } else {
+                        fadeOut(tween(PlainMotion.SURFACE_EXIT_MS))
+                    }
+                },
+                popEnterTransition = {
+                    fadeIn(tween(PlainMotion.TAB_TRANSITION_MS))
+                },
+                popExitTransition = {
+                    slideOutHorizontally(
+                        animationSpec = tween(
+                            durationMillis = PlainMotion.SURFACE_EXIT_MS,
+                            easing = FastOutSlowInEasing
+                        )
+                    ) { it / 10 } + fadeOut(tween(PlainMotion.SURFACE_EXIT_MS))
+                }
             ) {
                 composable(PlainRoutes.TASKS) {
                     val vm: TasksViewModel = viewModel(
@@ -161,7 +208,9 @@ fun PlainNavHost(
                         key = "note_editor_$noteId",
                         factory = NoteEditorViewModel.Factory(
                             noteId = noteId,
-                            noteRepository = container.noteRepository
+                            noteRepository = container.noteRepository,
+                            imageManager = container.noteImageManager,
+                            documentExporter = container.noteDocumentExporter
                         )
                     )
                     NoteEditorScreen(

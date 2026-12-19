@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.plainsuite.plainnotes.data.local.entity.TaskEntity
 import com.plainsuite.plainnotes.data.preferences.PreferencesRepository
 import com.plainsuite.plainnotes.data.repository.TaskRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -23,13 +24,24 @@ class TasksViewModel(
     preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
+    private val optimisticOrderIds = MutableStateFlow<List<Long>?>(null)
+
     val uiState: StateFlow<TasksUiState> = combine(
         taskRepository.observeActiveTasks(),
         taskRepository.observeCompletedTasks(),
-        preferencesRepository.autoClearCompletedTasks
-    ) { active, completed, autoClear ->
+        preferencesRepository.autoClearCompletedTasks,
+        optimisticOrderIds
+    ) { active, completed, autoClear, optimisticIds ->
+        val resolvedActive = if (optimisticIds != null) {
+            val byId = active.associateBy { it.id }
+            val reordered = optimisticIds.mapNotNull { byId[it] }
+            val remaining = active.filter { it.id !in optimisticIds.toSet() }
+            remaining + reordered
+        } else {
+            active
+        }
         TasksUiState(
-            activeTasks = active,
+            activeTasks = resolvedActive,
             completedTasks = completed,
             autoClearEnabled = autoClear
         )
@@ -41,25 +53,40 @@ class TasksViewModel(
 
     fun addTask(title: String) {
         viewModelScope.launch {
+            optimisticOrderIds.value = null
             taskRepository.addTask(title)
         }
     }
 
     fun toggleTask(taskId: Long) {
         viewModelScope.launch {
+            optimisticOrderIds.value = null
             taskRepository.toggleTask(taskId)
         }
     }
 
     fun archiveTask(taskId: Long) {
         viewModelScope.launch {
+            optimisticOrderIds.value = null
             taskRepository.archiveTask(taskId)
         }
     }
 
     fun deleteTask(taskId: Long) {
         viewModelScope.launch {
+            optimisticOrderIds.value = null
             taskRepository.deleteTask(taskId)
+        }
+    }
+
+    fun reorderActiveTasks(orderedIds: List<Long>) {
+        optimisticOrderIds.value = orderedIds
+        viewModelScope.launch {
+            try {
+                taskRepository.reorderActiveTasks(orderedIds)
+            } finally {
+                optimisticOrderIds.value = null
+            }
         }
     }
 

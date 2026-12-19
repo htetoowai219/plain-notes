@@ -1,6 +1,11 @@
 package com.plainsuite.plainnotes.ui.notes
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,6 +60,7 @@ import com.plainsuite.plainnotes.ui.components.PlainIcons
 import com.plainsuite.plainnotes.ui.components.PlainPrimaryButton
 import com.plainsuite.plainnotes.ui.components.PlainSecondaryButton
 import com.plainsuite.plainnotes.ui.components.PlainTopBar
+import com.plainsuite.plainnotes.ui.editor.MarkdownFormatter
 import com.plainsuite.plainnotes.ui.theme.PlainShapes
 import com.plainsuite.plainnotes.ui.theme.PlainSpacing
 import com.plainsuite.plainnotes.ui.theme.PlainTheme
@@ -101,7 +107,13 @@ fun NotesScreen(
                 }
             )
 
-            AnimatedVisibility(visible = uiState.isSearchExpanded) {
+            AnimatedVisibility(
+                visible = uiState.isSearchExpanded,
+                enter = expandVertically(tween(com.plainsuite.plainnotes.ui.theme.PlainMotion.SURFACE_ENTER_MS)) +
+                    fadeIn(tween(com.plainsuite.plainnotes.ui.theme.PlainMotion.TAB_TRANSITION_MS)),
+                exit = shrinkVertically(tween(com.plainsuite.plainnotes.ui.theme.PlainMotion.SURFACE_EXIT_MS)) +
+                    fadeOut(tween(com.plainsuite.plainnotes.ui.theme.PlainMotion.STATE_CHANGE_MS))
+            ) {
                 InlineSearchBar(
                     query = uiState.searchQuery,
                     onQueryChange = viewModel::updateSearchQuery,
@@ -400,12 +412,7 @@ fun NoteGridCard(
     val colors = PlainTheme.colors
     val typography = PlainTheme.typography
     val preview = remember(note.content) {
-        note.content
-            .lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .joinToString(" ")
-            .replace(Regex("^#+\\s*"), "")
+        MarkdownFormatter.stripImagesForPreviewSnippet(note.content)
     }
 
     Column(

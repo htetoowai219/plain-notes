@@ -26,6 +26,9 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE isArchived = 0 ORDER BY updatedAt DESC")
     suspend fun getActiveNotesSnapshot(): List<NoteEntity>
 
+    @Query("SELECT * FROM notes")
+    suspend fun getAllNotesSnapshot(): List<NoteEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(note: NoteEntity): Long
 

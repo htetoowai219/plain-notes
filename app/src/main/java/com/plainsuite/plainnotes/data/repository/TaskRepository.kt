@@ -20,17 +20,30 @@ class TaskRepository(
     suspend fun addTask(title: String) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
-        taskDao.insert(TaskEntity(title = trimmed))
+        val minOrder = taskDao.getMinActiveSortOrder() ?: 0
+        taskDao.insert(TaskEntity(title = trimmed, sortOrder = minOrder - 1))
+        notifyWidgets()
+    }
+
+    suspend fun reorderActiveTasks(orderedIds: List<Long>) {
+        if (orderedIds.isEmpty()) return
+        taskDao.reorderTasks(orderedIds)
         notifyWidgets()
     }
 
     suspend fun toggleTask(taskId: Long) {
         val task = taskDao.getById(taskId) ?: return
         val nowCompleted = !task.isCompleted
+        val nextSortOrder = if (!nowCompleted) {
+            (taskDao.getMinActiveSortOrder() ?: 0) - 1
+        } else {
+            task.sortOrder
+        }
         taskDao.update(
             task.copy(
                 isCompleted = nowCompleted,
-                completedAt = if (nowCompleted) System.currentTimeMillis() else null
+                completedAt = if (nowCompleted) System.currentTimeMillis() else null,
+                sortOrder = nextSortOrder
             )
         )
         notifyWidgets()
