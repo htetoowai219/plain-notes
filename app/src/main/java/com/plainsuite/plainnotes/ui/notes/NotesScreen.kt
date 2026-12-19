@@ -480,13 +480,13 @@ private fun CreateFolderSheet(
     val colors = PlainTheme.colors
     val typography = PlainTheme.typography
     var name by rememberSaveable { mutableStateOf("") }
-    val focusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
 
     PlainBottomSheet(onDismissRequest = onDismiss) {
+        val focusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            focusRequester.requestFocus()
+        }
+
         Text(
             text = "New folder",
             style = typography.titleMd,

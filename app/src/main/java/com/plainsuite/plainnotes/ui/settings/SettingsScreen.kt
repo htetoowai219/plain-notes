@@ -116,7 +116,7 @@ fun SettingsScreen(
                             id = if (colors.isDark) R.drawable.ic_app_icon_dark else R.drawable.ic_app_icon_light
                         ),
                         contentDescription = "Plain Notes app icon",
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(44.dp)
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(PlainSpacing.xs)) {
                         Text(
@@ -125,7 +125,7 @@ fun SettingsScreen(
                             color = colors.onSurface
                         )
                         Text(
-                            text = "v${BuildConfig.VERSION_NAME} · Plain Suite",
+                            text = "v${BuildConfig.VERSION_NAME} · Plain Suite · Offline",
                             style = typography.monoSm,
                             color = colors.mutedText
                         )
@@ -133,45 +133,58 @@ fun SettingsScreen(
                 }
             }
 
-            // Preferences Section
+            // Appearance Section
             Column(verticalArrangement = Arrangement.spacedBy(PlainSpacing.sm)) {
-                // Theme Card
-                Column(
+                Text(
+                    text = "Appearance",
+                    style = typography.bodySm,
+                    color = colors.mutedText
+                )
+
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(PlainShapes.lg)
                         .background(colors.surface)
                         .border(1.dp, colors.border, PlainShapes.lg)
-                        .padding(PlainSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(PlainSpacing.md)
+                        .padding(horizontal = PlainSpacing.lg, vertical = PlainSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "Theme",
-                        style = typography.titleMd,
+                        style = typography.bodyMd,
                         color = colors.onSurface
                     )
 
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
                             .clip(PlainShapes.full)
                             .background(colors.background)
                             .border(1.dp, colors.border, PlainShapes.full)
-                            .padding(PlainSpacing.xs),
-                        horizontalArrangement = Arrangement.spacedBy(PlainSpacing.xs)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         ThemeMode.entries.forEach { mode ->
                             ThemePolarityPill(
                                 label = mode.label,
                                 selected = uiState.themeMode == mode,
-                                onClick = { viewModel.setThemeMode(mode) },
-                                modifier = Modifier.weight(1f)
+                                onClick = { viewModel.setThemeMode(mode) }
                             )
                         }
                     }
                 }
+            }
 
-                // Finished To-Do Auto-Clear Row
+            // Tasks Section
+            Column(verticalArrangement = Arrangement.spacedBy(PlainSpacing.sm)) {
+                Text(
+                    text = "Tasks",
+                    style = typography.bodySm,
+                    color = colors.mutedText
+                )
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -179,13 +192,13 @@ fun SettingsScreen(
                         .background(colors.surface)
                         .border(1.dp, colors.border, PlainShapes.lg)
                         .clickable { viewModel.setAutoClear(!uiState.autoClearCompletedTasks) }
-                        .padding(PlainSpacing.lg),
+                        .padding(horizontal = PlainSpacing.lg, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "Finished To-Do Auto-Clear",
-                        style = typography.titleMd,
+                        style = typography.bodyMd,
                         color = colors.onSurface,
                         modifier = Modifier.weight(1f)
                     )
@@ -194,8 +207,16 @@ fun SettingsScreen(
                         onCheckedChange = viewModel::setAutoClear
                     )
                 }
+            }
 
-                // Export Notes (.zip) Row
+            // Local Backup Section
+            Column(verticalArrangement = Arrangement.spacedBy(PlainSpacing.sm)) {
+                Text(
+                    text = "Local Backup",
+                    style = typography.bodySm,
+                    color = colors.mutedText
+                )
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -203,14 +224,17 @@ fun SettingsScreen(
                         .background(colors.surface)
                         .border(1.dp, colors.border, PlainShapes.lg)
                         .clickable { exportLauncher.launch("plain-notes-export.zip") }
-                        .padding(PlainSpacing.lg),
+                        .padding(horizontal = PlainSpacing.lg, vertical = PlainSpacing.lg),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(PlainSpacing.xs)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(PlainSpacing.xs)
+                    ) {
                         Text(
                             text = "Export Notes (.zip)",
-                            style = typography.titleMd,
+                            style = typography.bodyMd,
                             color = colors.onSurface
                         )
                         uiState.exportStatus?.let { status ->
@@ -225,11 +249,10 @@ fun SettingsScreen(
                         imageVector = PlainIcons.Export,
                         contentDescription = "Export notes",
                         tint = colors.mutedText,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
-                // Import Notes (.zip / .md) Row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -247,14 +270,17 @@ fun SettingsScreen(
                                 )
                             )
                         }
-                        .padding(PlainSpacing.lg),
+                        .padding(horizontal = PlainSpacing.lg, vertical = PlainSpacing.lg),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(PlainSpacing.xs)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(PlainSpacing.xs)
+                    ) {
                         Text(
                             text = "Import Notes (.zip / .md)",
-                            style = typography.titleMd,
+                            style = typography.bodyMd,
                             color = colors.onSurface
                         )
                         uiState.importStatus?.let { status ->
@@ -269,10 +295,16 @@ fun SettingsScreen(
                         imageVector = PlainIcons.Import,
                         contentDescription = "Import notes",
                         tint = colors.mutedText,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
+
+            Text(
+                text = "Plain Notes stores everything locally. Export regularly to keep your backup safe.",
+                style = typography.bodySm,
+                color = colors.mutedText
+            )
 
             Spacer(modifier = Modifier.height(PlainSpacing.lg))
         }
@@ -372,7 +404,7 @@ private fun ThemePolarityPill(
                 else Modifier
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = PlainSpacing.md, vertical = PlainSpacing.xs),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(

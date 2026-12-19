@@ -1,5 +1,6 @@
 package com.plainsuite.plainnotes.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -17,17 +18,22 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -35,11 +41,15 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -346,16 +356,56 @@ fun PlainSecondaryButton(
     }
 }
 
-@Composable
-fun PlainBottomSheet(
+@Stable
+class PlainSheetEntry(
+    val id: Any,
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = PlainTheme.colors
-    var entered by remember { mutableStateOf(false) }
+    var onDismissRequest by mutableStateOf(onDismissRequest)
+    var content by mutableStateOf(content)
+}
 
-    LaunchedEffect(Unit) {
+@Stable
+class PlainSheetHostState {
+    var currentEntry by mutableStateOf<PlainSheetEntry?>(null)
+        private set
+
+    fun showOrUpdate(
+        id: Any,
+        onDismissRequest: () -> Unit,
+        content: @Composable ColumnScope.() -> Unit
+    ) {
+        val existing = currentEntry
+        if (existing != null && existing.id === id) {
+            existing.onDismissRequest = onDismissRequest
+            existing.content = content
+        } else {
+            currentEntry = PlainSheetEntry(id, onDismissRequest, content)
+        }
+    }
+
+    fun dismiss(id: Any) {
+        if (currentEntry?.id === id) {
+            currentEntry = null
+        }
+    }
+}
+
+val LocalPlainSheetHost = staticCompositionLocalOf<PlainSheetHostState?> { null }
+
+@Composable
+fun PlainBottomSheetHost(hostState: PlainSheetHostState) {
+    val entry = hostState.currentEntry ?: return
+    val colors = PlainTheme.colors
+    var entered by remember(entry.id) { mutableStateOf(false) }
+
+    LaunchedEffect(entry.id) {
         entered = true
+    }
+
+    BackHandler {
+        entry.onDismissRequest()
     }
 
     val progress by animateFloatAsState(
@@ -367,62 +417,111 @@ fun PlainBottomSheet(
         label = "sheetEnter"
     )
 
+    val sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.48f * progress))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { entry.onDismissRequest() }
+            ),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(top = PlainSpacing.xl)
+                .graphicsLayer {
+                    alpha = progress
+                    translationY = (1f - progress) * 80f
+                }
+                .clip(sheetShape)
+                .background(colors.surface)
+                .border(1.dp, colors.border, sheetShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = PlainSpacing.md, bottom = PlainSpacing.md),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(PlainShapes.full)
+                        .background(colors.border)
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = PlainSpacing.lg)
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(bottom = PlainSpacing.xl),
+                horizontalAlignment = Alignment.Start
+            ) {
+                entry.content(this)
+            }
+        }
+    }
+}
+
+@Composable
+fun PlainBottomSheet(
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val host = LocalPlainSheetHost.current
+    if (host != null) {
+        val sheetId = remember { Any() }
+        SideEffect {
+            host.showOrUpdate(sheetId, onDismissRequest, content)
+        }
+        DisposableEffect(sheetId) {
+            onDispose { host.dismiss(sheetId) }
+        }
+        return
+    }
+
+    val colors = PlainTheme.colors
+    val sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.45f * progress))
+                .background(Color.Black.copy(alpha = 0.45f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onDismissRequest
-                )
-                .imePadding(),
+                ),
             contentAlignment = Alignment.BottomCenter
         ) {
-            val sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer {
-                        alpha = progress
-                        translationY = (1f - progress) * 96f
-                    }
                     .clip(sheetShape)
                     .background(colors.surface)
                     .border(1.dp, colors.border, sheetShape)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-                    .navigationBarsPadding()
-                    .padding(horizontal = PlainSpacing.lg)
-                    .padding(bottom = PlainSpacing.xl),
-                horizontalAlignment = Alignment.Start
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = PlainSpacing.md, bottom = PlainSpacing.md),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(36.dp)
-                            .height(4.dp)
-                            .clip(PlainShapes.full)
-                            .background(colors.border)
-                    )
-                }
-                content()
-            }
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = PlainSpacing.lg, vertical = PlainSpacing.lg),
+                content = content
+            )
         }
     }
 }

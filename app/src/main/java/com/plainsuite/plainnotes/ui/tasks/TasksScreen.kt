@@ -472,13 +472,13 @@ private fun QuickAddTaskSheet(
     val colors = PlainTheme.colors
     val typography = PlainTheme.typography
     var title by rememberSaveable { mutableStateOf("") }
-    val focusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
 
     PlainBottomSheet(onDismissRequest = onDismiss) {
+        val focusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            focusRequester.requestFocus()
+        }
+
         Text(
             text = "New task",
             style = typography.titleMd,

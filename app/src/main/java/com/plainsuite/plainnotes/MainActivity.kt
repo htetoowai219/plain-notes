@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.plainsuite.plainnotes.data.preferences.ThemeMode
+import com.plainsuite.plainnotes.ui.components.LocalPlainSheetHost
+import com.plainsuite.plainnotes.ui.components.PlainBottomSheetHost
+import com.plainsuite.plainnotes.ui.components.PlainSheetHostState
 import com.plainsuite.plainnotes.ui.navigation.PlainNavHost
 import com.plainsuite.plainnotes.ui.navigation.PlainRoutes
 import com.plainsuite.plainnotes.ui.theme.PlainMotion
@@ -66,6 +70,7 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> systemInDark
             }
             var showBootSplash by remember { mutableStateOf(true) }
+            val sheetHostState = remember { PlainSheetHostState() }
 
             LaunchedEffect(Unit) {
                 delay(220L)
@@ -73,20 +78,24 @@ class MainActivity : ComponentActivity() {
             }
 
             PlainNotesTheme(darkTheme = isDarkTheme) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    PlainNavHost(
-                        container = appContainer,
-                        requestedTab = requestedTabState.value,
-                        onConsumeRequestedTab = { requestedTabState.value = null },
-                        quickAddSignal = quickAddSignalState.intValue,
-                        onConsumeQuickAddSignal = { quickAddSignalState.intValue = 0 }
-                    )
+                CompositionLocalProvider(LocalPlainSheetHost provides sheetHostState) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        PlainNavHost(
+                            container = appContainer,
+                            requestedTab = requestedTabState.value,
+                            onConsumeRequestedTab = { requestedTabState.value = null },
+                            quickAddSignal = quickAddSignalState.intValue,
+                            onConsumeQuickAddSignal = { quickAddSignalState.intValue = 0 }
+                        )
 
-                    AnimatedVisibility(
-                        visible = showBootSplash,
-                        exit = fadeOut(animationSpec = tween(PlainMotion.SURFACE_EXIT_MS))
-                    ) {
-                        BootSplashOverlay(isDarkTheme = isDarkTheme)
+                        PlainBottomSheetHost(hostState = sheetHostState)
+
+                        AnimatedVisibility(
+                            visible = showBootSplash,
+                            exit = fadeOut(animationSpec = tween(PlainMotion.SURFACE_EXIT_MS))
+                        ) {
+                            BootSplashOverlay(isDarkTheme = isDarkTheme)
+                        }
                     }
                 }
             }
